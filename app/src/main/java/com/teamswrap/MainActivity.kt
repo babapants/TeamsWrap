@@ -10,6 +10,9 @@ import android.os.Bundle
 import android.os.Environment
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.Toast
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import android.webkit.*
 import android.widget.Button
 import android.widget.FrameLayout
@@ -28,7 +31,7 @@ class MainActivity : ComponentActivity() {
 
     private val startUrl = "https://teams.microsoft.com"
     private val desktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0"
+        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     private val allowed = listOf(
         "microsoft.com", "microsoftonline.com", "microsoftonline-p.com", "live.com", "office.com",
         "office365.com", "sharepoint.com", "cloud.microsoft", "msauth.net", "msftauth.net",
@@ -78,15 +81,23 @@ class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
             userAgentString = desktopUa
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(web.settings, emptySet())
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url
                 if (u.scheme == "http" || u.scheme == "https") {
-                    if (isAllowed(u.host)) return false
+                    if (isAllowed(u.host) || r.isRedirect || !r.hasGesture()) return false
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, u)) }
+                    return true
                 }
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, u)) }
+                Toast.makeText(this@MainActivity, "Blocked: ${u.scheme}://${u.host}", Toast.LENGTH_LONG).show()
                 return true
+            }
+            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
+                if (r.isForMainFrame) Toast.makeText(this@MainActivity,
+                    "Failed: ${r.url} (${e.description})", Toast.LENGTH_LONG).show()
             }
             override fun onPageStarted(v: WebView, url: String?, f: android.graphics.Bitmap?) = applyWidth()
             override fun onPageCommitVisible(v: WebView, url: String?) = applyWidth()
